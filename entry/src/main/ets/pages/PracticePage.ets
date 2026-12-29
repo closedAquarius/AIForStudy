@@ -218,14 +218,14 @@ struct PracticePage {
         return;
       }
       const fileUri = saveUris[0];
-      const file = fileIo.openSync(
+      const file: fileIo.File = await fileIo.open(
         fileUri,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
       );
       try {
-        fileIo.writeSync(file.fd, data);
+        await fileIo.write(file.fd, data);
       } finally {
-        fileIo.closeSync(file);
+        await fileIo.close(file);
       }
       this.showTip('试卷已保存，可在系统“文件”应用中查看。');
     } catch (error) {
@@ -401,7 +401,7 @@ struct PracticePage {
         .fontColor(bank.canManage ? '#B45309' : '#A0AEC0')
         .textAlign(TextAlign.Center)
         .onClick(() => {
-          if (bank.canManage) {
+          if (bank.canManage && this.exportingBankId === 0) {
             this.openExportDialog(bank);
           }
         })

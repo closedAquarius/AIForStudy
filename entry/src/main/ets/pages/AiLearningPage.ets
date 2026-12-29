@@ -1,4 +1,5 @@
-import { fileIo, picker } from '@kit.CoreFileKit';
+import { picker } from '@kit.CoreFileKit';
+import { copyToCache } from '../common/FileCache';
 import {
   AiChatMessageItem,
   AiConversationSummary,
@@ -42,6 +43,7 @@ struct AiLearningPage {
   @State diaries: StudyDiaryHistoryItem[] = [];
   @State selectedDiaries: StudyDiaryHistoryItem[] = [];
   @State attachmentName: string = '';
+  @State pendingAttachmentPath: string = '';
   @State attachmentPath: string = '';
   @State attachmentType: string = '';
 
@@ -97,6 +99,7 @@ struct AiLearningPage {
   }
 
   private async openConversation(item: AiConversationSummary): Promise<void> {
+    this.pendingAttachmentPath = '';
     this.conversationId = item.id;
     this.closePanels();
     await this.loadConversationMessages(item.id);
@@ -157,6 +160,10 @@ struct AiLearningPage {
   }
 
   private async chooseAttachment(): Promise<void> {
+    if (this.pendingAttachmentPath.length > 0) {
+      return;
+    }
+    let cachePath: string = '';
     try {
       const options = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 1;
@@ -173,12 +180,12 @@ struct AiLearningPage {
 
       const sourceUri = result[0];
       const sourceName = this.extractFileName(sourceUri);
-      const cachePath = `${getContext(this).cacheDir}/ai-${new Date().getTime()}${this.fileSuffix(sourceName)}`;
-      const sourceFile = fileIo.openSync(sourceUri);
-      const cacheFile = fileIo.openSync(cachePath, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
-      fileIo.copyFileSync(sourceFile.fd, cacheFile.fd);
-      fileIo.closeSync(sourceFile);
-      fileIo.closeSync(cacheFile);
+      cachePath = `${getContext(this).cacheDir}/ai-${new Date().getTime()}${this.fileSuffix(sourceName)}`;
+      this.pendingAttachmentPath = cachePath;
+      await copyToCache(sourceUri, cachePath);
+      if (this.pendingAttachmentPath !== cachePath) {
+        return;
+      }
 
       this.attachmentName = sourceName;
       this.attachmentPath = cachePath;
@@ -188,11 +195,18 @@ struct AiLearningPage {
       this.showWrongPicker = false;
       this.showDiaryPicker = false;
     } catch (error) {
-      this.notice = `附件选择失败：${(error as Error).message}`;
+      if (this.pendingAttachmentPath === cachePath) {
+        this.notice = `附件选择失败：${(error as Error).message}`;
+      }
+    } finally {
+      if (this.pendingAttachmentPath === cachePath) {
+        this.pendingAttachmentPath = '';
+      }
     }
   }
 
   private clearAttachment(): void {
+    this.pendingAttachmentPath = '';
     this.attachmentName = '';
     this.attachmentPath = '';
     this.attachmentType = '';
@@ -1009,7 +1023,7 @@ struct AiLearningPage {
           .fontColor('#FFFFFF')
           .backgroundColor('#1E3A8A')
           .borderRadius(8)
-          .enabled(!this.loading)
+          .enabled(!this.loading && this.pendingAttachmentPath.length === 0)
           .onClick(() => {
             this.sendMessage();
           })

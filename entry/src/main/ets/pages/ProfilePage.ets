@@ -1,5 +1,6 @@
 import { router } from '@kit.ArkUI';
-import { fileIo, picker } from '@kit.CoreFileKit';
+import { picker } from '@kit.CoreFileKit';
+import { copyToCache } from '../common/FileCache';
 import {
   changeProfilePassword,
   updateProfile,
@@ -63,6 +64,7 @@ struct ProfilePage {
   @State overviewVersion: number = 0;
   @State errorMessage: string = '';
   @State showEditDialog: boolean = false;
+  @State copyingAvatar: boolean = false;
   @State savingProfile: boolean = false;
   @State changingPassword: boolean = false;
   @State editNickname: string = '';
@@ -301,7 +303,7 @@ struct ProfilePage {
   }
 
   private closeEditDialog(): void {
-    if (!this.savingProfile && !this.changingPassword) {
+    if (!this.copyingAvatar && !this.savingProfile && !this.changingPassword) {
       this.showEditDialog = false;
     }
   }
@@ -332,16 +334,15 @@ struct ProfilePage {
       const sourceUri = result[0];
       const sourceName = this.fileNameFromUri(sourceUri);
       const cachePath = `${getContext(this).cacheDir}/avatar-${new Date().getTime()}${this.fileSuffix(sourceName)}`;
-      const sourceFile = fileIo.openSync(sourceUri);
-      const cacheFile = fileIo.openSync(cachePath, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
-      fileIo.copyFileSync(sourceFile.fd, cacheFile.fd);
-      fileIo.closeSync(sourceFile);
-      fileIo.closeSync(cacheFile);
+      this.copyingAvatar = true;
+      await copyToCache(sourceUri, cachePath);
       this.selectedAvatarPath = cachePath;
       this.selectedAvatarName = sourceName;
       this.editMessage = '已选择新头像，保存资料后生效。';
     } catch (error) {
       this.editMessage = `头像选择失败：${(error as Error).message}`;
+    } finally {
+      this.copyingAvatar = false;
     }
   }
 
@@ -699,7 +700,8 @@ struct ProfilePage {
             this.EditAvatarPreview()
 
             Column({ space: 5 }) {
-              Button('选择新头像')
+              Button(this.copyingAvatar ? '复制中...' : '选择新头像')
+                .enabled(!this.copyingAvatar && !this.savingProfile)
                 .height(36)
                 .fontSize(13)
                 .fontColor('#2563EB')
@@ -750,7 +752,7 @@ struct ProfilePage {
             .fontColor('#FFFFFF')
             .backgroundColor('#2563EB')
             .borderRadius(8)
-            .enabled(!this.savingProfile)
+            .enabled(!this.savingProfile && !this.copyingAvatar)
             .onClick(() => {
               this.saveProfile();
             })
